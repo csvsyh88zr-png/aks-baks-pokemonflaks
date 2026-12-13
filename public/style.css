@@ -823,3 +823,99 @@ button:disabled {
   flex: auto;
   margin: 5px 0;
 }
+.tip {
+  display: block;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: left;
+}
+.promising {
+  color: #87f6c0;
+  background: #134837;
+}
+.caution {
+  color: #ffdf82;
+  background: #493817;
+}
+.light .promising {
+  color: #075234;
+  background: #c9f8df;
+}
+.light .caution {
+  color: #704600;
+  background: #fff0bb;
+}
+.checkIV {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 14px;
+}
+.checkIV input {
+  max-width: 23px;
+  min-width: 23px;
+  height: 23px;
+  min-height: 23px;
+  margin: 0;
+  accent-color: #2475ed;
+}
+.hints select {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+}
+.hints input,
+.hints select,
+form input {
+  font-size: 16px;
+}
+.ivlist {
+  max-height: 210px;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+}
+.ivlist div {
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+}
+summary {
+  padding: 9px 0;
+  font-weight: 650;
+}
+#analysis p,
+.batchItem .hints p {
+  font-size: 15px;
+}
+.batchItem .tip {
+  font-size: 14px;
+}
+@media (max-width: 500px) {
+  .entry .sprite {
+    display: none;
+  }
+  .entry .tip {
+    font-size: 13px;
+  }
+  .entry .row {
+    display: block;
+  }
+}
+dialog:has(form) {
+  padding-bottom: 12px;
+  scroll-padding-bottom: 80px;
+}
+form .primary {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 0 0 6px var(--panel);
+  margin: 12px 0;
+}
+form input {
+  scroll-margin-bottom: 90px;
+}

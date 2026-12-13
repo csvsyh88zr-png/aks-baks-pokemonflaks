@@ -138,9 +138,167 @@ function events() {
   );
 }
 function home() {
-  return `<section class="hero"><div class="art"><div class="orbit"></div><img alt="" src="${logo || "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png"}"></div><div class="copy"><label>${icon("scan-line")} POKÉMON-SKANNER</label><h1>Hvor god er din<br><i>Pokémon?</i></h1><p>Skann ett eller flere bilder av samlingen din og finn lag for alle tre ligaene.</p><div class="flex">${btn("upload", "Last opp skjermbilder", "upload", "primary")}${btn("manual", "Legg inn manuelt", "plus", "outline")}</div></div></section>
+  return `<section class="hero"><div class="art"><div class="orbit"></div><img alt="" src="${logo || "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png"}"></div><div class="copy"><label>${icon("scan-line")} POKÉMON-SKANNER</label><h1>Hvor god er din<br><i>Pokémon?</i></h1><p>Velg bilder fra Pokémon GO. Se hvem du bør satse på og hvem som passer på lag.</p><div class="flex">${btn("upload", "Last opp skjermbilder", "upload", "primary")}${btn("manual", "Legg inn manuelt", "plus", "outline")}</div></div></section>
  <div class="grid"><section><div class="flex">${title("trophy", "PvP-topplisten")}${btn("page:1", "Vis alle", "arrow-right", "link")}</div>${tabs()}${data.leagues[cap].slice(0, 4).map(row).join("")}</section><section><div class="flex">${title("calendar-days", "Kommende")}${btn("page:4", "Vis alle", "arrow-right", "link")}</div>${events()}</section></div>`;
 }
+import { calculator, readExtras, cpFromAppraisal } from "./iv.mjs";
+let calc;
+const span = ([a, b]) => (a === b ? String(a) : a + "–" + b);
+function hints(x) {
+  return `<details class="hints" ${x.hp || x.dust || x.discount ? "open" : ""}><summary>Har du HP eller pris? Få et sikrere svar</summary>
+ <p>Står det 45/60 HP? Skriv 60. Bruk prisen ved Power Up for ett steg.</p><div class="flex">
+ <label>Maks HP<input class="maxhp" type="number" inputmode="numeric" min="10" max="999" placeholder="Ukjent" value="${x.hp || ""}"></label>
+ <label>Stjernestøv<input class="dust" type="number" inputmode="numeric" min="1" placeholder="Ukjent" value="${x.dust || ""}"></label></div>
+ <label>Pris<select class="discount">${[
+   ["", "Vanlig eller Shadow"],
+   ["lucky", "Lucky"],
+   ["purified", "Renset"],
+ ]
+   .map(
+     ([k, v]) =>
+       '<option value="' +
+       k +
+       '" ' +
+       (x.discount === k ? "selected" : "") +
+       ">" +
+       v +
+       "</option>",
+   )
+   .join("")}</select></label></details>`;
+}
+function extraFields(root) {
+  const value = (s) => root.querySelector(s).value;
+  return {
+    hp: +value(".maxhp") || null,
+    dust: +value(".dust") || null,
+    discount: value(".discount"),
+    confirmed: !!root.querySelector(".checkedIV:checked"),
+  };
+}
+function confirmIV(x) {
+  return (
+    '<label class="checkIV"><input type="checkbox" class="checkedIV" ' +
+    (x.confirmed ? "checked" : "") +
+    ">Jeg har sjekket alle tre IV-tallene i spillet</label>"
+  );
+}
+function badge(x, a = calc.analyze(x)) {
+  if (!a)
+    return '<span class="tip caution">Sjekk først · Tallene passer ikke sammen. Sjekk navn, form, CP og IV.</span>';
+  const o = a.options[0];
+  const green = o?.green;
+  const label =
+    x.confirmed && iv(x) !== null
+      ? "Bekreftet av deg ·"
+      : iv(x) !== null
+        ? "Ikke bekreftet ·"
+        : a.exact
+          ? "Beregnet"
+          : "Mulig";
+  const rank = o
+    ? "<br>" +
+      league(o.cap) +
+      " · IV-plass " +
+      span(o.rank) +
+      (o.certain ? "" : " · Kan få for høy CP")
+    : "";
+  const target = o && o.id !== x.id ? " → " + esc(p[o.id].name) : "";
+  const action = green
+    ? "Godt valg"
+    : !o?.species || o.species.rank > 200
+      ? "Spar stjernestøvet"
+      : "Sjekk først";
+  return `<span class="tip ${green ? "promising" : "caution"}"><b>${green ? "✓" : "?"} ${action}${target}</b><br>${label} IV · ${span(a.percent)} %${rank}</span>`;
+}
+function resources(o) {
+  const [dust, candy, xl] = o.cost;
+  return (
+    "Power Up · " +
+    span(dust) +
+    " stjernestøv · " +
+    span(candy) +
+    " Candy" +
+    (xl[1] ? " · " + span(xl) + " XL Candy" : "") +
+    (o.evoCandy === 0
+      ? ""
+      : "<br>Utvikling · " +
+        (o.evoCandy == null ? "Sjekk Candy i spillet" : o.evoCandy + " Candy"))
+  );
+}
+function plan(o, x, open = false) {
+  return `<details ${open ? "open" : ""}><summary>${esc(p[o.id].name)} · ${league(o.cap)} · IV-plass ${span(o.rank)}</summary>
+ <p>${o.id === x.id ? "Nå" : "Etter utvikling"} · CP ${span(o.after)}<br>Etter Power Up · CP ${span(o.cp)} på nivå ${span(o.level)}</p>
+ <p>${resources(o)}</p>${o.certain ? "" : "<p>Pass på! Noen mulige IV-er gir for høy CP.</p>"}
+ ${o.species ? details(o.species) : "<p>Arten mangler på PvPokes liste.</p>"}</details>`;
+}
+function explain(x) {
+  const a = calc.analyze(x);
+  if (!a)
+    return (
+      badge(x) +
+      "<p>Er bestevenn-bonusen på? Sjekk CP uten bonus. Du kan fortsatt lagre.</p>"
+    );
+  const o = a.options[0];
+  const instruction =
+    iv(x) !== null && !x.confirmed
+      ? "Sjekk de tre tallene før du bruker stjernestøv."
+      : o?.green
+        ? o.id !== x.id
+          ? "Sjekk utviklingen i spillet før du bruker Candy."
+          : o.cost[0][1]
+            ? "Denne kan være verdt å oppgradere."
+            : "Denne er klar for kamp!"
+        : "Spar stjernestøvet foreløpig.";
+  return (
+    badge(x, a) +
+    `<p>${instruction}</p>
+ <details><summary>Vis mer · IV, angrep og pris</summary>
+ <p>IV er tre tall fra 0 til 15. Plass 1 er best av 4 096 for denne arten i ligaen. Lavt angrep kan være bra når det er en CP-grense.</p>
+ <p>${a.count} mulige IV-kombinasjoner · nivå ${span(a.levels)}${a.exact ? "<br>Angrep / forsvar / HP · " + a.exact.join(" / ") : ""}</p>
+ ${a.options.map((z) => plan(z, x)).join("")}
+ <details><summary>Se alle mulige tall</summary><div class="ivlist">${calc
+   .enumerate(x)
+   .map(
+     (r) => "<div>" + r.iv.join(" / ") + " · nivå " + (1 + r.i / 2) + "</div>",
+   )
+   .join("")}</div></details>
+ <p>Grønt krever at arten er i topp 100 og alle mulige IV-er er i topp 200. Vi regner med nivå 1–50 uten bestevenn-bonus. Sjekk alltid pris og ny CP i spillet. Noen utviklinger krever spesielle ting.</p></details>`
+  );
+}
+function candidates() {
+  const choices = box
+    .map((x) => ({
+      x,
+      o: calc.analyze(x)?.options.find((o) => o.cap === +cap && o.species),
+    }))
+    .filter((v) => v.o);
+  choices.sort(
+    (a, b) => Number(b.o.green) - Number(a.o.green) || b.o.score - a.o.score,
+  );
+  if (!choices.length) return "";
+  return (
+    "<h3>Hvem bør jeg satse på?</h3><p>Grønt er et godt valg. Gult betyr at du bør sjekke først. Trykk på navnet for å se prisen.</p>" +
+    choices
+      .slice(0, 3)
+      .map(
+        ({ x, o }) =>
+          '<details><summary class="tip ' +
+          (o.green ? "promising" : "caution") +
+          '">' +
+          (o.green ? "✓ Godt valg" : "? Sjekk først") +
+          " · " +
+          esc(p[x.id].name) +
+          " CP " +
+          x.cp +
+          (o.id === x.id ? "" : " → " + esc(p[o.id].name)) +
+          "</summary>" +
+          plan(o, x, true) +
+          "</details>",
+      )
+      .join("")
+  );
+}
+
 function collection() {
   const compare = {
     CP: (a, b) => b.cp - a.cp,
@@ -154,7 +312,7 @@ function collection() {
       .sort(compare[order])
       .map(
         (x) =>
-          `<div class="flex entry">${btn("edit:" + x.key, portrait(x.id) + '<span class="grow"><strong>' + esc(p[x.id].name) + " · CP " + x.cp + "</strong>IV " + (iv(x) === null ? "ukjent" : iv(x) + " %") + " · " + league(best(x)) + (best(x) ? " #" + rank(x) : "") + "</span>", "", "row")}${btn("heart:" + x.key, "", "heart", x.fav ? "liked" : "", "Favoritt")}${btn("remove:" + x.key, "", "trash-2", "", "Slett")}</div>`,
+          `<div class="flex entry">${btn("edit:" + x.key, portrait(x.id) + '<span class="grow"><strong>' + esc(p[x.id].name) + " · CP " + x.cp + "</strong>" + (iv(x) === null ? "IV ukjent · " : "") + (best(x) ? "Artens plass i " + league(best(x)) + " · " + rank(x) : "Ingen artsrangering") + badge(x) + "</span>", "", "row")}${btn("heart:" + x.key, "", "heart", x.fav ? "liked" : "", "Favoritt")}${btn("remove:" + x.key, "", "trash-2", "", "Slett")}</div>`,
       )
       .join("") || "<p>Ingen Pokémon her ennå.</p>"
   }<p>Samlingen og skjermbildene ligger bare i denne nettleseren. Sletting av nettsteddata fjerner dem.</p></section>`;
@@ -164,7 +322,7 @@ function overview() {
     '<div class="overview">' +
     Object.keys(names)
       .map((c) => {
-        const picks = team(box, c);
+        const picks = team(box, c, calc);
         return btn(
           "squad:" + c,
           "<span><strong>" +
@@ -182,11 +340,11 @@ function overview() {
   );
 }
 function teams() {
-  const chosen = team(box, cap);
+  const chosen = team(box, cap, calc);
   const shared = Object.keys(types).filter(
     (t) => chosen.filter((r) => r.weak.includes(t)).length >= 2,
   );
-  return `<section>${title("users", "Lagbygger")}${overview()}${tabs()}<p>${league(cap)} · ${+cap === 10000 ? "Fri CP" : "Maks " + cap + " CP"}</p>${chosen.length < 3 ? "<p>Du har " + chosen.length + " av 3 ulike, rangerte arter innenfor CP-grensen.</p>" + btn("manual", "Legg til Pokémon", "plus", "primary") : `<p>Felles svakheter &nbsp; ${tags(shared) || "Ingen"}</p><div class="team">${chosen.map((r, i) => "<article><h3>" + ["Start", "Bytte", "Avslutter"][i] + "</h3>" + portrait(r.id) + "<strong>" + esc(p[r.id].name) + " · CP " + r.item.cp + "</strong>" + details(r) + "</article>").join("")}</div><p>Forslaget prioriterer PvP-poeng, CP, rask lading og utfyllende motstand. Raskeste lader starter, og den mest robuste av resten avslutter. Kampene er ikke simulert for dine IV-er.</p>`}</section>`;
+  return `<section>${title("users", "Lagbygger")}${overview()}${tabs()}${candidates()}<h3>Laget ditt nå</h3><p>${league(cap)} · ${+cap === 10000 ? "Fri CP" : "Maks " + cap + " CP"}</p>${chosen.length < 3 ? "<p>Du har " + chosen.length + " av 3 ulike, rangerte arter innenfor CP-grensen.</p>" + btn("manual", "Legg til Pokémon", "plus", "primary") : `<p>Felles svakheter &nbsp; ${tags(shared) || "Ingen"}</p><div class="team">${chosen.map((r, i) => "<article><h3>" + ["Start", "Bytte", "Avslutter"][i] + "</h3>" + portrait(r.id) + "<strong>" + esc(p[r.id].name) + " · CP " + r.item.cp + "</strong>" + details(r) + "</article>").join("")}</div><p>Vi ser på CP, IV-plass og PvP-poeng. Vi prøver å finne tre som tåler ulike angrep. Raskeste lader starter, og den mest robuste av resten avslutter. Kampene er ikke simulert for dine IV-er.</p>`}</section>`;
 }
 let changes = [];
 async function compareUpdates() {
@@ -276,7 +434,7 @@ function render() {
   ][page]();
   if (page === 1) ranking();
   $("footer").innerHTML =
-    `<div>Data hentet ${new Date(data.updated).toLocaleString("nb")} · <a href="https://pvpoke.com/rankings/">PvPoke</a> · <a href="https://pokeapi.co/">PokéAPI</a> · <a href="https://github.com/bigfoott/ScrapedDuck">ScrapedDuck</a> / <a href="https://leekduck.com/">LeekDuck.com</a></div>${btn("share", "Del appen", "share-2")}`;
+    `<div>Data hentet ${new Date(data.updated).toLocaleString("nb")} · <a href="https://pvpoke.com/rankings/">PvPoke</a> · <a href="https://github.com/PokeMiners/game_masters">PokeMiners</a> · <a href="https://pokeapi.co/">PokéAPI</a> · <a href="https://github.com/bigfoott/ScrapedDuck">ScrapedDuck</a> / <a href="https://leekduck.com/">LeekDuck.com</a></div>${btn("share", "Del appen", "share-2")}`;
 }
 function ranking(limit = 50) {
   const rows = data.leagues[cap].filter((r) =>
@@ -290,28 +448,47 @@ function ranking(limit = 50) {
     (rows.slice(0, limit).map(row).join("") || "<p>Ingen treff i ligaen.</p>") +
     (rows.length > limit ? btn("more:" + (limit + 50), "Vis flere") : "");
 }
-let draft, preview;
+let draft, preview, originalPreview;
 function editor(x = {}, note = "") {
   draft = { ...x };
   if (preview) URL.revokeObjectURL(preview);
-  preview = x.image ? URL.createObjectURL(x.image) : "";
+  if (originalPreview) URL.revokeObjectURL(originalPreview);
+  originalPreview =
+    x.appraisalImage && x.image ? URL.createObjectURL(x.image) : "";
+  preview =
+    x.appraisalImage || x.image
+      ? URL.createObjectURL(x.appraisalImage || x.image)
+      : "";
   show(
     title(
       "scan-line",
-      x.image ? "Kontroller skanningen" : "Registrer Pokémon",
+      x.key
+        ? esc(p[x.id]?.name)
+        : x.image
+          ? "Sjekk tallene"
+          : "Legg til Pokémon",
     ) +
+      (x.key
+        ? btn("appraise", "Skann IV-stolpene", "scan-line") +
+          '<input id="appraisal" hidden type="file" accept="image/*">'
+        : "") +
+      (originalPreview
+        ? '<details><summary>Første bilde</summary><img width="100%" src="' +
+          originalPreview +
+          '"></details>'
+        : "") +
       (preview
         ? `<details><summary>Vis skjermbildet</summary><img width="100%" src="${preview}"></details>`
         : "") +
-      `<p>${note || "Velg art og fyll inn CP. IV er valgfritt."}</p><form>
+      `<p>${note || "Skriv navnet og CP. Resten er valgfritt."}</p><form>
  <label>Pokémon<input required id="species" autocomplete="off" list="speciesList" placeholder="Skriv navn og velg art" value="${esc(p[x.id]?.name)}"></label><datalist id="speciesList">${Object.values(
    p,
  )
    .map((a) => '<option value="' + esc(a.name) + '"></option>')
    .join("")}</datalist>
- <label>CP<input type="number" inputmode="numeric" min="10" max="9999" required id="cp" value="${x.cp || ""}"></label>
- <div class="flex">${["Angrep", "Forsvar", "HP"].map((t, i) => `<label>${t}<input type="number" inputmode="numeric" id="iv${i}" min="0" max="15" placeholder="0–15" value="${x.iv?.[i] ?? ""}"></label>`).join("")}</div>
- <div id="analysis"></div><button class="primary">Lagre i samlingen</button></form>`,
+ ${x.inferred ? "<p>Vi regnet ut CP fra HP og stolpene. Sjekk tallet mot bildet.</p>" : ""}<label>CP<input type="number" inputmode="numeric" min="10" max="9999" required id="cp" value="${x.cp || ""}"></label>
+ ${hints(x)}<p>Trykk ☰ og velg Appraise i spillet. Da ser du de tre IV-stolpene.</p><div class="flex">${["Angrep", "Forsvar", "HP"].map((t, i) => `<label>${t}<input type="number" inputmode="numeric" id="iv${i}" min="0" max="15" placeholder="0–15" value="${x.iv?.[i] ?? ""}"></label>`).join("")}</div>
+ ${confirmIV(x)}<div id="analysis"></div><button class="primary">Lagre i samlingen</button></form>`,
   );
   assessment();
   $("form").onsubmit = async (e) => {
@@ -336,6 +513,7 @@ function assessment() {
   );
   const x = {
     ...draft,
+    ...extraFields($("form")),
     id,
     cp: +$("#cp").value,
     iv: [0, 1, 2].map((i) =>
@@ -345,30 +523,11 @@ function assessment() {
   const out = $("#analysis");
   out.innerHTML = "";
   if (!id || !$("form").checkValidity()) return x;
-  const c = best(x),
-    r = index[c]?.[id];
-  const evos = p[id].evo
-    .flatMap((k) => [k, ...(p[k]?.evo || [])])
-    .filter((k) => best({ id: k, cp: x.cp }))
-    .map((k) => ({ id: k, cp: x.cp }))
-    .sort((a, b) => rank(a) - rank(b));
-  const e = evos[0];
-  const advice =
-    e && rank(e) < rank(x)
-      ? "Vurder å utvikle til " +
-        esc(p[e.id].name) +
-        " for " +
-        league(best(e)) +
-        " (#" +
-        rank(e) +
-        "). Kontroller ny CP før utvikling."
-      : r?.rank <= 100
-        ? "Behold denne." +
-          (x.cp < +c - 50
-            ? " Vurder oppgradering innenfor ligaens CP-grense."
-            : " Sjekk CP før oppgradering.")
-        : "Vent med å bruke stjernestøv.";
-  out.innerHTML = `<h3>IV ${iv(x) === null ? "ukjent" : iv(x) + " %"} · ${league(c)}</h3><p>${advice}</p><p>Rådet bygger på artens beste plassering innenfor CP-grensen. Lavt angrep kan være en fordel i CP-begrensede ligaer.</p>${r ? "<details><summary>Se analyse og angrep #" + r.rank + "</summary>" + details(r) + "</details>" : ""}`;
+  if (iv(x) === null) {
+    x.confirmed = false;
+    $("form .checkedIV").checked = false;
+  }
+  out.innerHTML = explain(x);
   return x;
 }
 import { simd } from "wasm-feature-detect";
@@ -406,23 +565,38 @@ async function readImage(worker, image, dex) {
   const {
     data: { text },
   } = await worker.recognize(canvas);
-  const result = readText(text, p);
+  const result = { ...readText(text, p), ...readExtras(text) };
   if (!result.cp) {
-    const top = ctx.getImageData(120, 0, 360, Math.floor(canvas.height * 0.17));
+    const top = ctx.getImageData(190, 30, 220, 57);
     for (let i = 0; i < top.data.length; i += 4) {
-      const value = Math.min(...top.data.subarray(i, i + 3)) > 220 ? 0 : 255;
+      const value = Math.min(...top.data.subarray(i, i + 3)) > 242 ? 0 : 255;
       top.data.fill(value, i, i + 3);
     }
     canvas.width = top.width;
     canvas.height = top.height;
     ctx.putImageData(top, 0, 0);
+    await worker.setParameters({ tessedit_pageseg_mode: "7" });
     const retry = await worker.recognize(canvas);
     result.cp = readText(retry.data.text, p).cp;
   }
-  if (detected) result.iv = detected;
+  if (detected) {
+    result.iv = detected;
+    result.barsFound = true;
+    const inferred = cpFromAppraisal(result, data);
+    if (inferred && result.cp !== inferred) {
+      result.cp = inferred;
+      result.inferred = true;
+    }
+  }
+  if (
+    result.dust &&
+    result.id &&
+    !calc.price(result.id).next.includes(result.dust)
+  )
+    result.dust = null;
   return [result];
 }
-async function scan(images) {
+async function scan(images, existing) {
   show(
     title("scan-line", "Leser bildene lokalt …") +
       '<progress></progress><p id="step">Starter skanneren …</p><p>Bildene forlater ikke enheten.</p>',
@@ -473,6 +647,32 @@ async function scan(images) {
     worker?.terminate();
   }
   if (!active()) return;
+  if (existing) {
+    const read = results[0];
+    if (!read.barsFound || read.row)
+      return editor(
+        existing,
+        "Fant ikke tre stolper. Åpne Appraise og ta et nytt skjermbilde.",
+      );
+    if (
+      (read.id && p[read.id].dex !== p[existing.id].dex) ||
+      (read.cp && read.cp !== existing.cp)
+    )
+      return editor(
+        existing,
+        "Bildet har et annet navn eller CP. Sjekk at det er samme Pokémon.",
+      );
+    return editor(
+      {
+        ...existing,
+        iv: read.iv,
+        hp: read.hp || existing.hp,
+        confirmed: false,
+        appraisalImage: read.image,
+      },
+      "Sjekk de tre tallene. Trykk Lagre når de stemmer.",
+    );
+  }
   if (results.length === 1 && !results[0].row)
     return editor(
       results[0],
@@ -494,7 +694,7 @@ function review(items) {
   }
   show(
     title("scan-line", "Kontroller funnene") +
-      `<p>Rader telles ovenfra. Sjekk art, form og CP mot bildet. Like funn kan være forskjellige Pokémon. Fjern haken på dem du vil hoppe over.</p>
+      `<p>Sjekk navn og CP. Ta bort haken hvis du vil hoppe over noen. To like kan være forskjellige!</p>
  <datalist id="choices">${Object.values(p)
    .map((v) => '<option value="' + esc(v.name) + '"></option>')
    .join("")}</datalist>
@@ -508,8 +708,8 @@ function review(items) {
  <img src="${x.thumb || url(x.image)}" alt="Utsnitt">
  <label>Pokémon<input class="species" autocomplete="off" list="choices" placeholder="Velg art" value="${esc(p[x.id]?.name || x.raw)}"></label>
  <label>CP<input class="cp" type="number" inputmode="numeric" min="10" max="9999" value="${x.cp || ""}"></label></div>
- ${x.row ? "<span>IV ukjent</span>" : x.failed ? "<span>Kunne ikke lese bildet</span>" : '<div class="flex">' + ["Angrep", "Forsvar", "HP"].map((v, j) => "<label>" + v + '<input class="individual" type="number" min="0" max="15" placeholder="–" value="' + x.iv[j] + '"></label>').join("") + "</div>"}
- <div class="notice"></div></div>`,
+ ${x.row ? "" : x.failed ? "<span>Kunne ikke lese bildet</span>" : '<div class="flex">' + ["Angrep", "Forsvar", "HP"].map((v, j) => "<label>" + v + '<input class="individual" type="number" min="0" max="15" placeholder="–" value="' + x.iv[j] + '"></label>').join("") + "</div>"}
+ ${x.inferred ? "<p>CP er beregnet. Sjekk tallet mot bildet.</p>" : ""}${hints(x)}${!x.row && !x.failed ? confirmIV(x) : ""}<div class="prediction"></div><div class="notice"></div></div>`,
    )
    .join("")}</div>
  <div class="batchSave"><div id="summary" aria-live="polite"></div><div class="flex" id="fixes"><button id="nextIssue">Vis neste feil</button><button id="skip">Hopp over ufullstendige</button></div><button class="primary">Lagre valgte</button></div>`,
@@ -527,12 +727,20 @@ function review(items) {
       r.querySelectorAll(".individual").forEach(
         (el, j) => (x.iv[j] = el.value === "" ? "" : +el.value),
       );
+      Object.assign(x, extraFields(r));
+      if (iv(x) === null) {
+        x.confirmed = false;
+        const check = r.querySelector(".checkedIV");
+        if (check) check.checked = false;
+      }
       x.invalid = !x.id || !x.cp || !!r.querySelector(":invalid");
       if (x.selected && x.invalid) invalid++;
     });
     const flags = duplicateFlags(items, box);
     rows.forEach((r, i) => {
       const x = items[i];
+      r.querySelector(".prediction").innerHTML =
+        x.invalid || !x.selected ? "" : badge(x);
       r.querySelector(".notice").textContent = !x.selected
         ? "Hoppes over"
         : x.invalid
@@ -567,16 +775,25 @@ function review(items) {
     });
     sync();
   };
-  $("#batch").oninput = sync;
+  $("#batch").oninput = (e) => {
+    if (!e.target.matches(".checkedIV")) {
+      const check = e.target.closest(".batchItem").querySelector(".checkedIV");
+      if (check) check.checked = false;
+    }
+    sync();
+  };
   sync();
   save.onclick = async () => {
     saving = true;
     save.disabled = true;
     const entries = items
       .filter((x) => x.selected)
-      .map(({ id, cp, iv, image, row, col }) => {
+      .map(({ id, cp, iv, image, row, col, hp, dust, discount, confirmed }) => {
         const key = crypto.randomUUID();
-        return [key, { id, cp, iv, image, row, col, key }];
+        return [
+          key,
+          { id, cp, iv, image, row, col, hp, dust, discount, confirmed, key },
+        ];
       });
     try {
       await setMany(entries, collectionStore);
@@ -648,6 +865,8 @@ document.onclick = async (e) => {
       );
     case "close":
       return modal.close();
+    case "appraise":
+      return $("#appraisal").click();
     case "upload":
       return file.click();
     case "settings":
@@ -722,10 +941,22 @@ const values = () => allItems(collectionStore),
   del = (k) => removeItem(k, collectionStore);
 document.oninput = (e) => {
   if (e.target.id === "query") ranking();
-  if (e.target.form) assessment();
+  if (e.target.form) {
+    const root = e.target.form;
+    const check = root.querySelector(".checkedIV");
+    if (check && check !== e.target) check.checked = false;
+    assessment();
+  }
 };
 document.onchange = async (e) => {
   const { id, value, files } = e.target;
+  if (id === "appraisal" && files[0]) {
+    if (!$("form").reportValidity()) return;
+    const record = assessment();
+    if (!record.id) return toast("Velg Pokémon først.");
+    return scan([files[0]], record);
+  }
+  if (e.target.closest(".batchItem") || e.target.form) return;
   if (id === "file" || id === "logo") {
     const images = Array.from(files),
       f = images[0];
@@ -755,6 +986,7 @@ async function start() {
   data = await (await fetch("data.json", { cache: "no-store" })).json();
   p = data.pokemon;
   ({ index, best, team } = analyze(data));
+  calc = calculator(data, index);
   box = await values();
   await compareUpdates().catch(console.warn);
   const img = await get("logo", logoStore);

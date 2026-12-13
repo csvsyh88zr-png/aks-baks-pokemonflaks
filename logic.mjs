@@ -23,41 +23,59 @@ export function analyze(d) {
       .filter((c) => cp <= +c && index[c][id])
       .sort((a, b) => index[a][id].rank - index[b][id].rank)[0];
   }
-  function team(box, cap) {
+  function team(box, cap, calc) {
     // Retain forms until scoring. The species clause applies only after a pick.
     const forms = new Map();
     for (const item of box) {
       const r = index[cap][item.id];
-      if (item.cp > cap || !r || forms.get(item.id)?.item.cp >= item.cp)
-        continue;
-      forms.set(item.id, { ...r, item, dex: p[item.id].dex });
-    }
-    let pool = [...forms.values()];
-    const chosen = [];
-    while (chosen.length < 3 && pool.length) {
-      const value = (r) =>
+      if (item.cp > cap || !r) continue;
+      const option = calc
+        ?.analyze(item)
+        ?.options.find((z) => z.id === item.id && z.cap === +cap);
+      // Use the weakest compatible IV rank to avoid rewarding an unverified best case.
+      const merit =
         r.score +
-        (4 * r.item.cp) / (+cap === 10000 ? 5000 : +cap) -
+        (6 * item.cp) / (+cap === 10000 ? 5000 : +cap) -
         r.seconds * 0.25 +
-        chosen.reduce(
-          (n, a) =>
-            n -
-            6 * r.weak.filter((t) => a.weak.includes(t)).length +
-            2 * a.weak.filter((t) => r.resist.includes(t)).length,
-          0,
-        );
-      let winner,
-        high = -Infinity;
-      for (const candidate of pool) {
-        const score = value(candidate);
-        if (score > high || (score === high && candidate.rank < winner.rank)) {
-          winner = candidate;
-          high = score;
-        }
-      }
-      chosen.push(winner);
-      pool = pool.filter((r) => r.dex !== winner.dex);
+        (option ? 4 * (1 - option.rank[1] / 4096) : 0);
+      if (!forms.has(item.id) || forms.get(item.id).merit < merit)
+        forms.set(item.id, { ...r, item, merit, dex: p[item.id].dex });
     }
+    const pool = [...forms.values()].sort((a, b) => b.merit - a.merit);
+    const shortlist = pool.slice(0, 30);
+    // Keep one candidate per species even when the shortlist is dominated by forms.
+    const distinct = [...new Map(pool.map((x) => [x.dex, x.dex])).keys()];
+    for (const dex of distinct.slice(0, 3))
+      if (!shortlist.some((r) => r.dex === dex))
+        shortlist.push(pool.find((r) => r.dex === dex));
+    const pair = shortlist.map((a) =>
+      shortlist.map((b) =>
+        a.dex === b.dex
+          ? -Infinity
+          : -6 * a.weak.filter((t) => b.weak.includes(t)).length +
+            a.weak.filter((t) => b.resist.includes(t)).length +
+            b.weak.filter((t) => a.resist.includes(t)).length,
+      ),
+    );
+    let high = -Infinity,
+      chosen = [];
+    for (let i = 0; i < shortlist.length; i++)
+      for (let j = i + 1; j < shortlist.length; j++)
+        for (let k = j + 1; k < shortlist.length; k++) {
+          const score =
+            shortlist[i].merit +
+            shortlist[j].merit +
+            shortlist[k].merit +
+            pair[i][j] +
+            pair[j][k] +
+            pair[i][k];
+          if (score > high) {
+            high = score;
+            chosen = [shortlist[i], shortlist[j], shortlist[k]];
+          }
+        }
+    if (!chosen.length)
+      return distinct.map((dex) => pool.find((r) => r.dex === dex));
     if (chosen.length < 3) return chosen;
     chosen.sort((a, b) => a.seconds - b.seconds);
     if (chosen[1].bulk > chosen[2].bulk) chosen.push(chosen.splice(1, 1)[0]);
