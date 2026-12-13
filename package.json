@@ -1,0 +1,30 @@
+{
+  "name": "aks-baks-pokemonflaks",
+  "version": "1.0.0",
+  "description": "Aks Baks 100 meter PokemonFlaks",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test tests.mjs",
+    "build": "node build.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/csvsyh88zr-png/aks-baks-pokemonflaks.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/csvsyh88zr-png/aks-baks-pokemonflaks/issues"
+  },
+  "homepage": "https://github.com/csvsyh88zr-png/aks-baks-pokemonflaks#readme",
+  "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
+    "esbuild": "^0.28.2",
+    "idb-keyval": "^6.3.0",
+    "lucide-static": "^1.91.0",
+    "prettier": "^3.10.2",
+    "tesseract.js": "^7.0.0"
+  }
+}
