@@ -25,6 +25,7 @@ await build({
 });
 for (let [source, target] of [
   ["tesseract.js/dist/worker.min.js", "worker.js"],
+  ["tesseract.js-core/tesseract-core-simd-lstm.wasm.js", "fast.wasm.js"],
   ["tesseract.js-core/tesseract-core-lstm.wasm.js", "core.wasm.js"],
   [
     "@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz",

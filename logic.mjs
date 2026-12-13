@@ -24,13 +24,15 @@ export function analyze(d) {
       .sort((a, b) => index[a][id].rank - index[b][id].rank)[0];
   }
   function team(box, cap) {
-    let pool = [];
-    for (const item of [...box].sort((a, b) => b.cp - a.cp)) {
+    // Retain forms until scoring. The species clause applies only after a pick.
+    const forms = new Map();
+    for (const item of box) {
       const r = index[cap][item.id];
-      if (item.cp > cap || !r || pool.some((x) => x.dex === p[item.id].dex))
+      if (item.cp > cap || !r || forms.get(item.id)?.item.cp >= item.cp)
         continue;
-      pool.push({ ...r, item, dex: p[item.id].dex });
+      forms.set(item.id, { ...r, item, dex: p[item.id].dex });
     }
+    let pool = [...forms.values()];
     const chosen = [];
     while (chosen.length < 3 && pool.length) {
       const value = (r) =>
@@ -44,8 +46,17 @@ export function analyze(d) {
             2 * a.weak.filter((t) => r.resist.includes(t)).length,
           0,
         );
-      pool.sort((a, b) => value(b) - value(a));
-      chosen.push(pool.shift());
+      let winner,
+        high = -Infinity;
+      for (const candidate of pool) {
+        const score = value(candidate);
+        if (score > high || (score === high && candidate.rank < winner.rank)) {
+          winner = candidate;
+          high = score;
+        }
+      }
+      chosen.push(winner);
+      pool = pool.filter((r) => r.dex !== winner.dex);
     }
     if (chosen.length < 3) return chosen;
     chosen.sort((a, b) => a.seconds - b.seconds);
