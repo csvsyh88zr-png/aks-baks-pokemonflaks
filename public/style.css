@@ -743,3 +743,83 @@ form button {
     font-size: 5.8vw;
   }
 }
+dialog:has(#batch) {
+  width: min(660px, 96%);
+  padding-bottom: 0;
+}
+.batchItem {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--muted);
+}
+.batchItem b {
+  color: var(--ink);
+}
+.batchItem input[type="checkbox"] {
+  flex: none;
+  width: 22px;
+  min-height: 22px;
+  accent-color: #2667ed;
+}
+.fields {
+  display: grid;
+  grid-template-columns: 18% 1fr 24%;
+  gap: 8px;
+  align-items: center;
+  margin: 7px 0;
+}
+.fields img {
+  width: 100%;
+  border-radius: 12px;
+}
+.batchItem label {
+  min-width: 0;
+}
+.batchItem input {
+  padding: 7px;
+  font-size: 16px;
+}
+.notice {
+  color: var(--blue);
+  font-weight: 700;
+}
+.batchSave {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+  padding: 12px 0;
+  box-shadow: 0 -6px 15px #0001;
+}
+.batchSave button {
+  width: 100%;
+  margin: 7px 0;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+.overview button {
+  justify-content: start;
+  text-align: left;
+  color: var(--muted);
+  font-weight: 500;
+}
+.overview svg {
+  color: var(--blue);
+}
+#fixes {
+  gap: 6px;
+}
+#fixes button {
+  font-size: 12px;
+  padding: 6px;
+  flex: auto;
+  margin: 5px 0;
+}

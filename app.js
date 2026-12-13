@@ -138,7 +138,7 @@ function events() {
   );
 }
 function home() {
-  return `<section class="hero"><div class="art"><div class="orbit"></div><img alt="" src="${logo || "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png"}"></div><div class="copy"><label>${icon("scan-line")} POKÉMON-SKANNER</label><h1>Hvor god er din<br><i>Pokémon?</i></h1><p>Skann et skjermbilde fra Pokémon GO og få råd om IV, liga og angrep.</p><div class="flex">${btn("upload", "Last opp skjermbilde", "upload", "primary")}${btn("manual", "Legg inn manuelt", "plus", "outline")}</div></div></section>
+  return `<section class="hero"><div class="art"><div class="orbit"></div><img alt="" src="${logo || "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png"}"></div><div class="copy"><label>${icon("scan-line")} POKÉMON-SKANNER</label><h1>Hvor god er din<br><i>Pokémon?</i></h1><p>Skann ett eller flere bilder av samlingen din og finn lag for alle tre ligaene.</p><div class="flex">${btn("upload", "Last opp skjermbilder", "upload", "primary")}${btn("manual", "Legg inn manuelt", "plus", "outline")}</div></div></section>
  <div class="grid"><section><div class="flex">${title("trophy", "PvP-topplisten")}${btn("page:1", "Vis alle", "arrow-right", "link")}</div>${tabs()}${data.leagues[cap].slice(0, 4).map(row).join("")}</section><section><div class="flex">${title("calendar-days", "Kommende")}${btn("page:4", "Vis alle", "arrow-right", "link")}</div>${events()}</section></div>`;
 }
 function collection() {
@@ -148,7 +148,7 @@ function collection() {
     Liga: (a, b) => (best(a) || Infinity) - (best(b) || Infinity),
     "PvP-rangering": (a, b) => rank(a) - rank(b),
   };
-  return `<section><div class="flex">${title("layers", "Min samling (" + box.length + ")")}${btn("upload", "Skann", "scan-line", "primary")}${btn("manual", "Legg til", "plus")}</div><div class="flex">${select("order", Object.keys(compare), order)}${btn("fav", "Favoritter", "heart", fav ? "active" : "")}</div>${
+  return `<section><div class="flex">${title("layers", "Min samling (" + box.length + ")")}${btn("upload", "Skann", "scan-line", "primary")}${btn("manual", "Legg til", "plus")}</div><div class="flex">${select("order", Object.keys(compare), order)}${btn("fav", "Favoritter", "heart", fav ? "active" : "")}</div>${box.length ? overview() : ""}${
     box
       .filter((x) => !fav || x.fav)
       .sort(compare[order])
@@ -159,12 +159,34 @@ function collection() {
       .join("") || "<p>Ingen Pokémon her ennå.</p>"
   }<p>Samlingen og skjermbildene ligger bare i denne nettleseren. Sletting av nettsteddata fjerner dem.</p></section>`;
 }
+function overview() {
+  return (
+    '<div class="overview">' +
+    Object.keys(names)
+      .map((c) => {
+        const picks = team(box, c);
+        return btn(
+          "squad:" + c,
+          "<span><strong>" +
+            league(c) +
+            "</strong>" +
+            (picks.length === 3
+              ? picks.map((x) => esc(p[x.id].name)).join(" · ")
+              : picks.length + " av 3 arter") +
+            "</span>",
+          "swords",
+        );
+      })
+      .join("") +
+    "</div>"
+  );
+}
 function teams() {
   const chosen = team(box, cap);
   const shared = Object.keys(types).filter(
     (t) => chosen.filter((r) => r.weak.includes(t)).length >= 2,
   );
-  return `<section>${title("users", "Lagbygger")}${tabs()}<p>${league(cap)} · ${+cap === 10000 ? "Fri CP" : "Maks " + cap + " CP"}</p>${chosen.length < 3 ? "<p>Du har " + chosen.length + " av 3 ulike, rangerte arter innenfor CP-grensen.</p>" + btn("manual", "Legg til Pokémon", "plus", "primary") : `<p>Felles svakheter &nbsp; ${tags(shared) || "Ingen"}</p><div class="team">${chosen.map((r, i) => "<article><h3>" + ["Start", "Bytte", "Avslutter"][i] + "</h3>" + portrait(r.id) + "<strong>" + esc(p[r.id].name) + " · CP " + r.item.cp + "</strong>" + details(r) + "</article>").join("")}</div><p>Forslaget prioriterer PvP-poeng, CP, rask lading og utfyllende motstand. Raskeste lader starter, og den mest robuste av resten avslutter. Kampene er ikke simulert for dine IV-er.</p>`}</section>`;
+  return `<section>${title("users", "Lagbygger")}${overview()}${tabs()}<p>${league(cap)} · ${+cap === 10000 ? "Fri CP" : "Maks " + cap + " CP"}</p>${chosen.length < 3 ? "<p>Du har " + chosen.length + " av 3 ulike, rangerte arter innenfor CP-grensen.</p>" + btn("manual", "Legg til Pokémon", "plus", "primary") : `<p>Felles svakheter &nbsp; ${tags(shared) || "Ingen"}</p><div class="team">${chosen.map((r, i) => "<article><h3>" + ["Start", "Bytte", "Avslutter"][i] + "</h3>" + portrait(r.id) + "<strong>" + esc(p[r.id].name) + " · CP " + r.item.cp + "</strong>" + details(r) + "</article>").join("")}</div><p>Forslaget prioriterer PvP-poeng, CP, rask lading og utfyllende motstand. Raskeste lader starter, og den mest robuste av resten avslutter. Kampene er ikke simulert for dine IV-er.</p>`}</section>`;
 }
 let changes = [];
 async function compareUpdates() {
@@ -349,65 +371,237 @@ function assessment() {
   out.innerHTML = `<h3>IV ${iv(x) === null ? "ukjent" : iv(x) + " %"} · ${league(c)}</h3><p>${advice}</p><p>Rådet bygger på artens beste plassering innenfor CP-grensen. Lavt angrep kan være en fordel i CP-begrensede ligaer.</p>${r ? "<details><summary>Se analyse og angrep #" + r.rank + "</summary>" + details(r) + "</details>" : ""}`;
   return x;
 }
-async function scan(image) {
+import { simd } from "wasm-feature-detect";
+import { setMany } from "idb-keyval";
+import {
+  dictionary,
+  duplicateFlags,
+  locateGrid,
+  scanGrid,
+  width,
+} from "./grid.mjs";
+
+async function readImage(worker, image, dex) {
+  const img = await createImageBitmap(image);
+  const canvas = document.createElement("canvas"),
+    ctx = canvas.getContext("2d", { willReadFrequently: true });
+  try {
+    const draw = (w) => {
+      canvas.width = w;
+      canvas.height = Math.round((img.height * w) / img.width);
+      ctx.drawImage(img, 0, 0, w, canvas.height);
+    };
+    draw(width);
+    const cells = locateGrid(ctx.getImageData(0, 0, width, canvas.height));
+    if (cells.length) return await scanGrid(worker, ctx, cells, p, dex);
+    draw(600);
+  } finally {
+    img.close();
+  }
+  const detected = bars(ctx.getImageData(0, 0, 600, canvas.height));
+  await worker.setParameters({
+    tessedit_pageseg_mode: "11",
+    tessedit_char_whitelist: "",
+  });
+  const {
+    data: { text },
+  } = await worker.recognize(canvas);
+  const result = readText(text, p);
+  if (!result.cp) {
+    const top = ctx.getImageData(120, 0, 360, Math.floor(canvas.height * 0.17));
+    for (let i = 0; i < top.data.length; i += 4) {
+      const value = Math.min(...top.data.subarray(i, i + 3)) > 220 ? 0 : 255;
+      top.data.fill(value, i, i + 3);
+    }
+    canvas.width = top.width;
+    canvas.height = top.height;
+    ctx.putImageData(top, 0, 0);
+    const retry = await worker.recognize(canvas);
+    result.cp = readText(retry.data.text, p).cp;
+  }
+  if (detected) result.iv = detected;
+  return [result];
+}
+async function scan(images) {
   show(
-    title("scan-line", "Leser bildet lokalt …") +
-      "<progress></progress><p>Bildet forlater ikke enheten.</p>",
+    title("scan-line", "Leser bildene lokalt …") +
+      '<progress></progress><p id="step">Starter skanneren …</p><p>Bildene forlater ikke enheten.</p>',
   );
   const progress = $("progress");
+  progress.max = images.length;
+  const active = () => modal.open && progress.isConnected;
+  const results = [],
+    dex = dictionary(p);
   let worker;
+  const path = (f) => new URL(f, document.baseURI).href;
   try {
-    const img = await createImageBitmap(image);
-    const canvas = document.createElement("canvas"),
-      ctx = canvas.getContext("2d", { willReadFrequently: true });
-    canvas.width = 600;
-    canvas.height = Math.round((img.height * 600) / img.width);
-    ctx.drawImage(img, 0, 0, 600, canvas.height);
-    img.close();
-    const detected = bars(ctx.getImageData(0, 0, 600, canvas.height));
-    const path = (f) => new URL(f, document.baseURI).href;
     worker = await createWorker("eng", 1, {
       workerPath: path("worker.js"),
-      corePath: path("core.wasm.js"),
+      corePath: path((await simd()) ? "fast.wasm.js" : "core.wasm.js"),
       langPath: path(".").slice(0, -1),
       workerBlobURL: false,
     });
-    await worker.setParameters({ tessedit_pageseg_mode: "11" });
-    const {
-      data: { text },
-    } = await worker.recognize(canvas);
-    const result = readText(text, p);
-    if (!result.cp) {
-      // Isolate the white CP label in the top part of the detail screen.
-      const top = ctx.getImageData(
-        120,
-        0,
-        360,
-        Math.floor(canvas.height * 0.17),
-      );
-      for (let i = 0; i < top.data.length; i += 4) {
-        const value = Math.min(...top.data.subarray(i, i + 3)) > 220 ? 0 : 255;
-        top.data.fill(value, i, i + 3);
+    for (const [i, image] of images.entries()) {
+      if (!active()) return;
+      $("#step").textContent =
+        "Bilde " +
+        (i + 1) +
+        " av " +
+        images.length +
+        " · " +
+        results.length +
+        " funn så langt";
+      try {
+        const rows = await readImage(worker, image, dex);
+        results.push(...rows.map((x) => ({ ...x, image, source: i + 1 })));
+      } catch (err) {
+        console.warn(err);
+        results.push({ image, source: i + 1, iv: ["", "", ""], failed: true });
       }
-      canvas.width = top.width;
-      canvas.height = top.height;
-      ctx.putImageData(top, 0, 0);
-      const retry = await worker.recognize(canvas);
-      result.cp = readText(retry.data.text, p).cp;
+      progress.value = i + 1;
     }
-    if (detected) result.iv = detected;
-    if (modal.open && progress.isConnected)
-      editor(
-        { ...result, image },
-        "Automatisk avlesning kan ta feil. Kontroller art, form, CP og IV mot bildet.",
-      );
   } catch (err) {
     console.error(err);
-    if (modal.open && progress.isConnected)
-      editor({ image }, "Kunne ikke lese bildet. Fyll ut manuelt.");
+    if (active())
+      show(
+        title("scan-line", "Kunne ikke starte skanneren") +
+          "<p>Kontroller tilkoblingen og prøv igjen.</p>" +
+          btn("upload", "Prøv igjen"),
+      );
+    return;
   } finally {
     worker?.terminate();
   }
+  if (!active()) return;
+  if (results.length === 1 && !results[0].row)
+    return editor(
+      results[0],
+      results[0].failed
+        ? "Kunne ikke lese bildet. Fyll ut manuelt."
+        : "Kontroller art, form, CP og IV mot bildet.",
+    );
+  review(results);
+}
+
+function review(items) {
+  const byName = new Map(
+    Object.entries(p).map(([id, v]) => [v.name.toLowerCase(), id]),
+  );
+  const urls = new Map();
+  function url(image) {
+    if (!urls.has(image)) urls.set(image, URL.createObjectURL(image));
+    return urls.get(image);
+  }
+  show(
+    title("scan-line", "Kontroller funnene") +
+      `<p>Rader telles ovenfra. Sjekk art, form og CP mot bildet. Like funn kan være forskjellige Pokémon. Fjern haken på dem du vil hoppe over.</p>
+ <datalist id="choices">${Object.values(p)
+   .map((v) => '<option value="' + esc(v.name) + '"></option>')
+   .join("")}</datalist>
+ <div id="batch">${items
+   .map(
+     (x, i) => `
+ ${items[i - 1]?.source === x.source ? "" : "<details><summary>Bilde " + x.source + ' · Vis original</summary><img loading="lazy" width="100%" src="' + url(x.image) + '"></details>'}
+ <div class="batchItem">
+ <label class="flex"><input type="checkbox" checked><b>Bilde ${x.source}${x.row ? " · Rad " + x.row + " · Kolonne " + x.col : ""}</b></label>
+ <div class="fields">
+ <img src="${x.thumb || url(x.image)}" alt="Utsnitt">
+ <label>Pokémon<input class="species" autocomplete="off" list="choices" placeholder="Velg art" value="${esc(p[x.id]?.name || x.raw)}"></label>
+ <label>CP<input class="cp" type="number" inputmode="numeric" min="10" max="9999" value="${x.cp || ""}"></label></div>
+ ${x.row ? "<span>IV ukjent</span>" : x.failed ? "<span>Kunne ikke lese bildet</span>" : '<div class="flex">' + ["Angrep", "Forsvar", "HP"].map((v, j) => "<label>" + v + '<input class="individual" type="number" min="0" max="15" placeholder="–" value="' + x.iv[j] + '"></label>').join("") + "</div>"}
+ <div class="notice"></div></div>`,
+   )
+   .join("")}</div>
+ <div class="batchSave"><div id="summary" aria-live="polite"></div><div class="flex" id="fixes"><button id="nextIssue">Vis neste feil</button><button id="skip">Hopp over ufullstendige</button></div><button class="primary">Lagre valgte</button></div>`,
+  );
+  const rows = [...modal.querySelectorAll(".batchItem")];
+  const save = $(".batchSave .primary");
+  let saving = false;
+  function sync() {
+    let invalid = 0;
+    rows.forEach((r, i) => {
+      const x = items[i];
+      x.selected = r.querySelector("input").checked;
+      x.id = byName.get(r.querySelector(".species").value.trim().toLowerCase());
+      x.cp = +r.querySelector(".cp").value;
+      r.querySelectorAll(".individual").forEach(
+        (el, j) => (x.iv[j] = el.value === "" ? "" : +el.value),
+      );
+      x.invalid = !x.id || !x.cp || !!r.querySelector(":invalid");
+      if (x.selected && x.invalid) invalid++;
+    });
+    const flags = duplicateFlags(items, box);
+    rows.forEach((r, i) => {
+      const x = items[i];
+      r.querySelector(".notice").textContent = !x.selected
+        ? "Hoppes over"
+        : x.invalid
+          ? "Kontroller art og tall"
+          : flags[i]
+            ? "Mulig duplikat · " + flags[i]
+            : "";
+    });
+    const n = items.filter((x) => x.selected).length;
+    $("#summary").textContent =
+      n + " av " + items.length + " valgt · " + invalid + " må rettes";
+    save.disabled = saving || !n || !!invalid;
+    $("#fixes").style.display = invalid ? "flex" : "none";
+  }
+  let previous = -1;
+  $("#nextIssue").onclick = () => {
+    for (let n = 1; n <= items.length; n++) {
+      const i = (previous + n) % items.length;
+      if (!items[i].selected || !items[i].invalid) continue;
+      previous = i;
+      const field = rows[i].querySelector(
+        !items[i].id ? ".species" : !items[i].cp ? ".cp" : ":invalid",
+      );
+      field.focus();
+      field.scrollIntoView({ block: "center" });
+      return;
+    }
+  };
+  $("#skip").onclick = () => {
+    rows.forEach((r, i) => {
+      if (items[i].invalid) r.querySelector("input").checked = false;
+    });
+    sync();
+  };
+  $("#batch").oninput = sync;
+  sync();
+  save.onclick = async () => {
+    saving = true;
+    save.disabled = true;
+    const entries = items
+      .filter((x) => x.selected)
+      .map(({ id, cp, iv, image, row, col }) => {
+        const key = crypto.randomUUID();
+        return [key, { id, cp, iv, image, row, col, key }];
+      });
+    try {
+      await setMany(entries, collectionStore);
+    } catch {
+      saving = false;
+      sync();
+      return toast("Ingen ble lagret. Kontroller ledig plass.");
+    }
+    box.push(...entries.map(([, x]) => x));
+    fav = false;
+    modal.close();
+    navigate(3);
+    toast(entries.length + " Pokémon lagret");
+  };
+  modal.addEventListener(
+    "close",
+    () => {
+      for (const u of urls.values()) URL.revokeObjectURL(u);
+      if (save.isConnected) {
+        document.body.append($("[role=status]"));
+        modal.replaceChildren();
+      }
+    },
+    { once: true },
+  );
 }
 function navigate(i) {
   page = i;
@@ -433,6 +627,9 @@ document.onclick = async (e) => {
   switch (a) {
     case "page":
       return navigate(+k);
+    case "squad":
+      cap = k;
+      return navigate(2);
     case "cap":
       cap = k;
       break;
@@ -530,10 +727,11 @@ document.oninput = (e) => {
 document.onchange = async (e) => {
   const { id, value, files } = e.target;
   if (id === "file" || id === "logo") {
-    const f = files[0];
+    const images = Array.from(files),
+      f = images[0];
     e.target.value = "";
     if (!f) return;
-    if (id === "file") return scan(f);
+    if (id === "file") return scan(images);
     try {
       (await createImageBitmap(f)).close();
       await putItem("logo", f, logoStore);
