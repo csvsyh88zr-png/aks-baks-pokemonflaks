@@ -1,4 +1,4 @@
-import json, subprocess, datetime, pathlib, csv
+import re, json, subprocess, datetime, pathlib, csv
 
 
 def raw(path):
@@ -24,6 +24,7 @@ g = get(base + "gamemaster.json")
 pokemon = {
     p["speciesId"]: dict(
         name=p["speciesName"],
+        stats=p["baseStats"],
         dex=p["dex"],
         types=[t for t in p["types"] if t != "none"],
         elite=p.get("eliteMoves", []),
@@ -31,6 +32,56 @@ pokemon = {
     )
     for p in g["pokemon"]
 }
+source = raw("pvpoke/pvpoke/master/src/js/pokemon/Pokemon.js")
+multipliers = json.loads(re.search(r"var cpms = (\[[^\]]+\])", source)[1])[:99]
+master = {
+    x["templateId"]: x["data"]
+    for x in get("PokeMiners/game_masters/master/latest/latest.json")
+}
+upgrade = master["POKEMON_UPGRADE_SETTINGS"]["pokemonUpgrades"]
+assert len(multipliers) == 99 and upgrade["maxNormalUpgradeLevel"] == 50
+assert len(upgrade["stardustCost"]) >= 49 and len(upgrade["xlCandyCost"]) == 10
+assert all(
+    abs(x - y) < 1e-6
+    for x, y in zip(
+        multipliers[::2], master["PLAYER_LEVEL_SETTINGS"]["playerLevel"]["cpMultiplier"]
+    )
+)
+
+
+def key(name):
+    return re.sub(
+        "[^a-z0-9]", "", name.lower().removesuffix("_shadow").removesuffix("_normal")
+    )
+
+
+overrides = {
+    int(m[1]): v["pokemonUpgrades"]
+    for k, v in master.items()
+    if (m := re.match(r"POKEMON_UPGRADE_OVERRIDE_SETTINGS_V(\d+)_", k))
+    and "pokemonUpgrades" in v
+}
+branches = {}
+for template, record in master.items():
+    if "pokemonSettings" not in record:
+        continue
+    mon = record["pokemonSettings"]
+    for branch in mon.get("evolutionBranch", []):
+        if branch.get("evolution") and branch.get("candyCost"):
+            pair = (
+                key(mon.get("form") or mon["pokemonId"]),
+                key(branch.get("form") or branch["evolution"]),
+            )
+            branches.setdefault(pair, set()).add(branch["candyCost"])
+for name, mon in pokemon.items():
+    mon["cost"] = {}
+    for target in mon["evo"]:
+        costs = branches.get((key(name), key(target)), set())
+        if len(costs) == 1:
+            mon["cost"][target] = next(iter(costs))
+    special = overrides.get(mon["dex"])
+    if special:
+        mon["upgrade"] = special
 moves = {
     m["moveId"]: {
         k: m.get(k)
@@ -83,6 +134,8 @@ raids = [dict(name=r["name"], tier=r["tier"]) for r in get(duck + "raids.json")]
 assert raids and events
 data = dict(
     pokemon=pokemon,
+    upgrade=upgrade,
+    multipliers=multipliers,
     moves=moves,
     leagues=leagues,
     chart=chart,

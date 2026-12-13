@@ -32,7 +32,9 @@ with sync_playwright() as pw:
         "#file", dict(name="test.png", mimeType="image/png", buffer=buf.getvalue())
     )
     t.wait_for_selector("form", timeout=30000)
-    assert t.eval_on_selector_all("form input", "els=>els.map(x=>x.value)") == [
+    assert t.eval_on_selector_all(
+        "#species,#cp,#iv0,#iv1,#iv2", "els=>els.map(x=>x.value)"
+    ) == [
         "Pikachu",
         "1450",
         "12",

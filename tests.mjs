@@ -113,3 +113,136 @@ test("Valgte lag bruker bare én form per art og følger ligagrensene", () => {
     assert.ok(picked.every((r) => r.item.cp <= cap));
   }
 });
+import { calculator, cpAt, hpAt, cpFromAppraisal, readExtras } from "./iv.mjs";
+const model = calculator(data, index);
+const cases = [
+  ["eevee", 715, 104, [14, 12, 13]],
+  ["jigglypuff", 513, 179, [11, 15, 13]],
+  ["mew", 1354, 122, [10, 14, 11]],
+  ["mewtwo", 2931, 150, [13, 13, 12]],
+];
+test("Fire Appraise-bilder gir konsistente CP-, HP- og IV-tall", () => {
+  for (const [id, cp, hp, iv] of cases) {
+    const x = { id, cp, hp, iv };
+    assert.equal(cpFromAppraisal(x, data), cp);
+    assert.deepEqual(model.analyze(x).exact, iv);
+    assert.equal(model.enumerate(x).length, 1);
+    assert.ok(
+      model.enumerate({ id, cp }).length >
+        model.enumerate({ id, cp, hp }).length,
+    );
+  }
+});
+test("Uavhengig uttømmende sammenligning av alle 4096 IV-er på 99 halvnivåer", () => {
+  for (const [id, cp] of [
+    ["eevee", 715],
+    ["shuckle_shadow", 58],
+    ["magikarp", 10],
+    ["azumarill", 1499],
+    ["dragonite", 4287],
+  ]) {
+    const { atk, def, hp } = data.pokemon[id].stats;
+    const expected = [];
+    for (const [i, m] of data.multipliers.entries())
+      for (let a = 0; a <= 15; a++)
+        for (let d = 0; d <= 15; d++)
+          for (let h = 0; h <= 15; h++) {
+            const value = Math.max(
+              10,
+              Math.floor(
+                ((atk + a) * Math.sqrt((def + d) * (hp + h)) * m ** 2) / 10,
+              ),
+            );
+            if (value === cp) expected.push({ i, iv: [a, d, h] });
+          }
+    assert.ok(expected.length);
+    assert.deepEqual(model.enumerate({ id, cp }), expected);
+    assert.equal(
+      model.analyze({ id, cp }).count,
+      new Set(expected.map((x) => x.iv.join())).size,
+    );
+  }
+});
+test("Kjente førsteplasser og CP-grenser ved maksnivå 50", () => {
+  for (const [id, cap, iv, cp, l] of [
+    ["azumarill", 1500, [0, 15, 15], 1499, 45.5],
+    ["swampert", 2500, [0, 14, 13], 2499, 33.5],
+    ["dragonite", 10000, [15, 15, 15], 4287, 50],
+  ]) {
+    const t = model.table(id, cap),
+      k = iv[0] * 256 + iv[1] * 16 + iv[2];
+    assert.equal(t.ranks[k], 1);
+    assert.equal(1 + t.targets[k] / 2, l);
+    assert.equal(
+      cpAt(data.pokemon[id].stats, iv, data.multipliers[t.targets[k]]),
+      cp,
+    );
+    for (let j = 0; j < 4096; j++) {
+      const values = [j >> 8, (j >> 4) & 15, j & 15],
+        i = t.targets[j];
+      assert.ok(
+        cpAt(data.pokemon[id].stats, values, data.multipliers[i]) <= cap,
+      );
+      if (i < 98)
+        assert.ok(
+          cpAt(data.pokemon[id].stats, values, data.multipliers[i + 1]) > cap,
+        );
+    }
+  }
+});
+test("Pris for neste steg, rabatter og XL fra nivå 40", () => {
+  const normal = model.price("eevee");
+  assert.deepEqual(normal.totals[98], [520000, 304, 296]);
+  assert.equal(normal.totals[78][2], 0);
+  assert.equal(normal.totals[79][2], 10);
+  assert.equal(model.price("bulbasaur_shadow").next[0], 240);
+  assert.equal(model.price("eevee", "lucky").next[0], 100);
+  assert.equal(model.price("eevee", "purified").next[0], 180);
+  const rows = model.enumerate({ id: "eevee", cp: 715 });
+  const dust = normal.next[rows[0].i];
+  const filtered = model.enumerate({ id: "eevee", cp: 715, dust });
+  assert.deepEqual(
+    filtered,
+    rows.filter((x) => normal.next[x.i] === dust),
+  );
+  assert.ok(filtered.length < rows.length);
+});
+test("Ukjent, delvis, entydig og umulig IV", () => {
+  const x = { id: "eevee", cp: 715, iv: ["", "", ""] };
+  const a = model.analyze(x);
+  assert.equal(a.exact, null);
+  assert.deepEqual(a.percent, [4, 93]);
+  assert.ok(
+    model.enumerate({ ...x, iv: [0, "", ""] }).every((r) => r.iv[0] === 0),
+  );
+  assert.equal(model.analyze({ ...x, hp: 999 }), null);
+  assert.equal(model.analyze({ ...x, cp: 9999 }), null);
+  assert.deepEqual(
+    model.analyze({ id: "dragonite", cp: 4287 }).exact,
+    [15, 15, 15],
+  );
+  assert.equal(hpAt({ hp: 10 }, 0, 0.094), 10);
+});
+test("Utvikling beholder nivå og IV, samler Candy og utelukker for høy CP", () => {
+  const x = { id: "bulbasaur", iv: [15, 15, 15] };
+  x.cp = cpAt(data.pokemon.bulbasaur.stats, x.iv, data.multipliers[38]);
+  const a = model.analyze(x);
+  const v = a.options.find((z) => z.id === "venusaur" && z.cap === 10000);
+  assert.equal(v.evoCandy, 125);
+  assert.equal(
+    v.after[0],
+    cpAt(data.pokemon.venusaur.stats, x.iv, data.multipliers[38]),
+  );
+  assert.ok(!a.options.some((z) => z.id === "venusaur" && z.cap === 1500));
+  assert.equal(v.cost[2][0], 296);
+});
+test("Skann maks HP og prisen for ett steg uten å lese saldo som pris", () => {
+  assert.deepEqual(readExtras("HP 34/105\nSTARDUST 45,000\nPOWER UP 2,500 2"), {
+    hp: 105,
+    dust: 2500,
+  });
+  assert.deepEqual(readExtras("10/85 HP\nSTARDUST 123456"), {
+    hp: 85,
+    dust: null,
+  });
+});
